@@ -13,29 +13,29 @@ export function Dashboard() {
   const guard = useGuard();
   const weightPercent = formatWeight(guard.weightWad);
   const otherPercent = formatWeight(WAD - guard.weightWad);
-  const risk = guard.paused ? "Low" : riskLabel(guard.weightWad, guard.params);
-  const status = risk === "Low" ? "On target" : risk === "Medium" ? "Outside band" : "At the cap";
+  const risk = riskLabel(guard.weightWad, guard.params);
+  const status = risk === "Low" ? "On target" : risk === "Medium" ? "Outside band" : "Far from target";
   const loading = !guard.ready;
 
   return (
     <>
-      <h1>Welcome to <em>balanceguard</em></h1>
-      <p className="lede">Smarter liquidity. Greater control.</p>
+      <h1><em>BalanceGuard</em></h1>
+      <p className="lede">Inventory-aware swap fees for Uniswap v4.</p>
       <section className="grid-4">
         <LiquidityCard view={guard} />
         <article className="card">
           <div className="stat-label"><span className="icon">⚖</span>Inventory balance</div>
           <div className="stat-value">{loading ? "Loading" : `${weightPercent} / ${otherPercent}`}</div>
-          <div className="up">{status}</div>
+          {guard.ready ? <div className="up">{status}</div> : null}
         </article>
         <article className="card">
-          <div className="stat-label"><span className="icon">%</span>Current fee</div>
+          <div className="stat-label"><span className="icon">%</span>Higher directional fee</div>
           <div className="stat-value">{loading ? "Loading" : formatFee(guard.fee)}</div>
-          <div className="up">{formatFeeDelta(guard.fee, guard.params.baseFee)}</div>
+          {guard.ready ? <div className="up">{guard.paused ? "Paused at base fee" : formatFeeDelta(guard.fee, guard.params.baseFee)}</div> : null}
         </article>
         <article className="card">
           <div className="stat-label"><span className="icon">▣</span>Risk level</div>
-          <div className="stat-value">{risk}</div>
+          <div className="stat-value">{guard.ready ? risk : "Loading"}</div>
           <div className={`risk-bar ${risk.toLowerCase()}`}><span /></div>
         </article>
       </section>

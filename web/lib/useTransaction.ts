@@ -1,10 +1,12 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Hash } from "viem";
 import { usePublicClient } from "wagmi";
 import { walletErrorMessage } from "./walletError";
+import { unichainSepolia } from "./chain";
 
 export function useTransaction() {
-  const client = usePublicClient();
+  const client = usePublicClient({ chainId: unichainSepolia.id });
+  const running = useRef(false);
   const [status, setStatus] = useState<string>();
   const [error, setError] = useState<string>();
   const [hash, setHash] = useState<Hash>();
@@ -20,7 +22,10 @@ export function useTransaction() {
   }
 
   async function run(label: string, action: () => Promise<void>): Promise<boolean> {
+    if (running.current) return false;
+    running.current = true;
     setError(undefined);
+    setHash(undefined);
     setStatus(label);
     try {
       await action();
@@ -29,6 +34,7 @@ export function useTransaction() {
       setError(walletErrorMessage(caught));
       return false;
     } finally {
+      running.current = false;
       setStatus(undefined);
     }
   }

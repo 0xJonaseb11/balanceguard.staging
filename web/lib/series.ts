@@ -3,13 +3,14 @@ import { quote, type FeeParams } from "./feeCurve";
 export type ChartPoint = {
   position: number;
   weightWad: bigint;
-  fee: number;
+  fee?: number;
   label: string;
 };
 
 export type HistoryPoint = {
   secondsAgo: number;
   weightWad: bigint;
+  fee: number;
 };
 
 export const RANGES = [
@@ -41,13 +42,14 @@ function point(position: number, weightWad: bigint, label: string, params: FeePa
   return { position, weightWad, fee: quote(weightWad, weightWad > params.targetWad, params), label };
 }
 
-export function scenarioSeries(liveWeightWad: bigint, range: RangeOption, params: FeeParams): ChartPoint[] {
+export function scenarioSeries(liveWeightWad: bigint, range: RangeOption, params: FeeParams, paused: boolean): ChartPoint[] {
   const shape = SCENARIO_SHAPE.slice(-range.scenarioPoints);
   const last = shape.length - 1;
   return shape.map((value, index) => {
     const secondsAgo = ((last - index) / last) * range.seconds;
     const weightWad = index === last ? liveWeightWad : BigInt(Math.round(value * 1e6)) * 10n ** 12n;
-    return point(index / last, weightWad, index === last ? "Now" : formatAgo(secondsAgo), params);
+    const entry = point(index / last, weightWad, index === last ? "Now" : formatAgo(secondsAgo), params);
+    return index === last && paused ? { ...entry, fee: params.baseFee } : entry;
   });
 }
 
@@ -55,20 +57,20 @@ export function historySeries(
   history: HistoryPoint[],
   liveWeightWad: bigint,
   range: RangeOption,
-  params: FeeParams,
 ): ChartPoint[] {
   const ordered = [...history].sort((left, right) => right.secondsAgo - left.secondsAgo);
   const before = ordered.filter((entry) => entry.secondsAgo > range.seconds).at(-1);
   const inside = ordered.filter((entry) => entry.secondsAgo <= range.seconds);
-  const startWeight = before?.weightWad ?? (inside.length > 0 ? params.targetWad : liveWeightWad);
-  const steps: ChartPoint[] = [point(0, startWeight, formatAgo(range.seconds), params)];
-  let heldWeight = startWeight;
+  const steps: ChartPoint[] = before ? [{ position: 0, weightWad: before.weightWad, label: formatAgo(range.seconds) }] : [];
   for (const entry of inside) {
     const position = 1 - entry.secondsAgo / range.seconds;
     const label = formatAgo(entry.secondsAgo);
-    steps.push(point(position, heldWeight, label, params), point(position, entry.weightWad, label, params));
-    heldWeight = entry.weightWad;
+    const previous = steps.at(-1);
+    if (previous && previous.position < position) steps.push({ position, weightWad: previous.weightWad, label });
+    steps.push({ position, weightWad: entry.weightWad, fee: entry.fee, label });
   }
-  steps.push(point(1, liveWeightWad, "Now", params));
+  const previous = steps.at(-1);
+  if (previous && previous.position < 1) steps.push({ position: 1, weightWad: previous.weightWad, label: "Now" });
+  steps.push({ position: 1, weightWad: liveWeightWad, label: "Now" });
   return steps;
 }

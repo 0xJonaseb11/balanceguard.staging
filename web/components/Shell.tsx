@@ -36,19 +36,25 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <div className="sidebar-foot small">
-          <div><span className={wallet.connected ? "dot" : "dot idle"} />{wallet.connected ? "Connected" : "Wallet idle"}</div>
-          <div className="muted">{wallet.address ? shortAddress(wallet.address) : "Unichain Sepolia"}</div>
-        </div>
+        {guard.mode === "chain" ? (
+          <div className="sidebar-foot small">
+            <div><span className={wallet.connected ? "dot" : "dot idle"} />{wallet.connected ? "Connected" : "Wallet disconnected"}</div>
+            <div className="muted">{wallet.address ? shortAddress(wallet.address) : "Unichain Sepolia"}</div>
+          </div>
+        ) : null}
       </aside>
       <main className="main">
         <div className="topbar">
           <div className="pill small">
             <span className={guard.mode === "chain" ? "dot" : "dot idle"} />
-            {guard.mode === "chain" ? "Live pool" : "Scenario data"}
+            {guard.mode === "chain" ? "Live pool" : "Simulation"}
           </div>
-          <div className="pill small"><span className="dot" />Unichain Sepolia</div>
-          <WalletButton />
+          {guard.mode === "chain" ? (
+            <>
+              <div className="pill small"><span className="dot" />Unichain Sepolia</div>
+              <WalletButton />
+            </>
+          ) : null}
         </div>
         <ChainNotice />
         {children}

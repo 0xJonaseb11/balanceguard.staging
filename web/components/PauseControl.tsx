@@ -2,7 +2,7 @@
 
 import { useWriteContract } from "wagmi";
 import { hookAbi } from "@/lib/abi";
-import { txUrl } from "@/lib/chain";
+import { txUrl, unichainSepolia } from "@/lib/chain";
 import { useTransaction } from "@/lib/useTransaction";
 import { useWalletStatus } from "@/lib/useWalletStatus";
 import { useGuard } from "@/state/guard";
@@ -34,10 +34,11 @@ export function PauseControl() {
   const hook = guard.pool?.hook;
 
   function toggle() {
-    if (!hook) return;
+    if (blocker || !hook || !wallet.address) return;
+    const account = wallet.address;
     const nextPaused = !guard.paused;
     void tx.run("Confirm in your wallet", async () => {
-      await tx.confirm(write.mutateAsync({ address: hook, abi: hookAbi, functionName: "setPaused", args: [nextPaused] }));
+      await tx.confirm(write.mutateAsync({ account, chainId: unichainSepolia.id, address: hook, abi: hookAbi, functionName: "setPaused", args: [nextPaused] }));
       await guard.refresh();
     });
   }

@@ -14,6 +14,10 @@ function hasCode(error: Error, code: number): boolean {
 
 export function walletErrorMessage(error: unknown): string {
   const chain = errorChain(error);
+  const reverted = chain.find((item) => "data" in item && item.data && typeof item.data === "object" && "errorName" in item.data);
+  const data = reverted && "data" in reverted ? reverted.data as { errorName: string } : undefined;
+  if (data?.errorName === "IncompleteSwap") return "The pool cannot fill this amount. Enter a smaller amount.";
+  if (data?.errorName === "TooLittleReceived") return "The output is below your minimum. Check the quote or try a larger amount.";
   if (chain.some((item) => item.name === "ProviderNotFoundError")) {
     return "No browser wallet found. Install MetaMask or Rabby, then reload this page.";
   }

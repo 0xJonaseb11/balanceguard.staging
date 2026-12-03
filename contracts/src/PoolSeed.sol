@@ -17,11 +17,14 @@ contract PoolSeed {
     using CurrencySettler for Currency;
 
     IPoolManager public immutable POOL_MANAGER;
+    address public immutable DEPLOYER;
 
     error NotPoolManager();
+    error NotDeployer();
 
     constructor(IPoolManager manager) {
         POOL_MANAGER = manager;
+        DEPLOYER = msg.sender;
     }
 
     /*
@@ -33,6 +36,7 @@ contract PoolSeed {
     function open(PoolKey calldata key, uint160 sqrtPriceX96, IPoolManager.ModifyLiquidityParams calldata params)
         external
     {
+        if (msg.sender != DEPLOYER) revert NotDeployer();
         POOL_MANAGER.initialize(key, sqrtPriceX96);
         POOL_MANAGER.unlock(abi.encode(msg.sender, key, params));
     }

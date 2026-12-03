@@ -1,4 +1,4 @@
-const LABELS = ["Trigger trade", "Watch adjustment", "See results"];
+const LABELS = ["Confirm swap", "Transaction confirmed", "Pool data refreshed"];
 
 export function TradeSteps({ step }: { step: number }) {
   return (

@@ -11,7 +11,8 @@ export default function SettingsPage() {
     ? [
         { label: "Hook", address: pool.hook },
         { label: "Router", address: pool.router },
-        { label: "Manager", address: pool.owner },
+        { label: "Manager wallet", address: pool.owner },
+        { label: "PoolManager", address: pool.manager },
         { label: pool.token0?.symbol ?? "Token0", address: pool.token0?.address },
         { label: pool.token1?.symbol ?? "Token1", address: pool.token1?.address },
       ]
@@ -31,8 +32,7 @@ export default function SettingsPage() {
           <h2>Contracts</h2>
           {guard.mode === "scenario" ? (
             <p className="muted small">
-              No hook configured. Run the deploy script. It writes NEXT_PUBLIC_HOOK_ADDRESS and NEXT_PUBLIC_ROUTER_ADDRESS
-              to web/.env.local.
+              Contract addresses are available in live pool mode.
             </p>
           ) : (
             <ul className="activity">

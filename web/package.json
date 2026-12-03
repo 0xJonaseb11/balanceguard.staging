@@ -6,7 +6,8 @@
     "build": "next build",
     "start": "next start",
     "check:fee": "tsc -p tsconfig.check.json && node dist-check/feeCurve.check.js",
-    "sync:deployment": "tsc -p tsconfig.scripts.json && node dist-scripts/syncDeployment.js"
+    "sync:deployment": "tsc -p tsconfig.scripts.json && node dist-scripts/scripts/syncDeployment.js",
+    "test:e2e": "bash ../scripts/e2e.sh"
   },
   "dependencies": {
     "@tanstack/react-query": "5.107.1",
@@ -17,9 +18,15 @@
     "wagmi": "3.7.11"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@types/node": "26.6.6",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "viem": {
+      "ws": "8.23.0"
+    }
   }
 }

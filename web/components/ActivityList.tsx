@@ -6,7 +6,9 @@ export function ActivityList({ limit }: { limit?: number }) {
   const guard = useGuard();
   const items = limit ? guard.activity.slice(0, limit) : guard.activity;
   if (items.length === 0) {
-    return <p className="muted small">No swaps on this pool yet.</p>;
+    if (guard.mode === "scenario") return <p className="muted small">Simulated trades appear here.</p>;
+    if (guard.historyError) return <p className="wallet-error small">Could not load swaps. {guard.historyError}</p>;
+    return <p className="muted small">{guard.history ? "No swaps in the available history." : "Loading swaps."}</p>;
   }
   return (
     <ul className="activity">
@@ -20,7 +22,7 @@ export function ActivityList({ limit }: { limit?: number }) {
               item.text
             )}
           </span>
-          <span className="muted">{item.ago}</span>
+          {item.ago ? <span className="muted">{item.ago}</span> : null}
         </li>
       ))}
     </ul>

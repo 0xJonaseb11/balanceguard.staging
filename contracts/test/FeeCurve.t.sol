@@ -64,6 +64,16 @@ contract FeeCurveTest is Test {
         assertEq(harness.quote(0, false, params), params.baseFee);
     }
 
+    function test_maximumSlopeClampsWithoutOverflow() public view {
+        FeeCurve.Params memory params = FeeCurve.balancedGrowth();
+        params.slope = type(uint256).max;
+        params.targetWad = 0;
+        harness.validate(params);
+        assertEq(harness.quote(FeeCurve.WAD, true, params), params.maxFee);
+        assertEq(harness.quote(FeeCurve.WAD, false, params), params.minFee);
+        assertEq(harness.quote(0, true, params), params.baseFee);
+    }
+
     function test_validateAcceptsBalancedGrowth() public view {
         harness.validate(harness.balancedGrowth());
     }

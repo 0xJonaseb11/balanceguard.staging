@@ -24,6 +24,7 @@ contract BalanceGuardHook is IHooks {
     using StateLibrary for IPoolManager;
 
     IPoolManager public immutable POOL_MANAGER;
+    address public immutable POOL_INITIALIZER;
     address public owner;
     FeeCurve.Params public strategy;
     address public positionOwner;
@@ -36,6 +37,7 @@ contract BalanceGuardHook is IHooks {
     error NotPoolManager();
     error NotOwner();
     error NotDynamicFee();
+    error UnauthorizedPool();
     error InvalidPosition();
     error HookNotEnabled();
 
@@ -44,8 +46,9 @@ contract BalanceGuardHook is IHooks {
         _;
     }
 
-    constructor(IPoolManager manager, address initialOwner) {
+    constructor(IPoolManager manager, address initialOwner, address poolInitializer) {
         POOL_MANAGER = manager;
+        POOL_INITIALIZER = poolInitializer;
         owner = initialOwner;
         strategy = FeeCurve.balancedGrowth();
         Hooks.validateHookPermissions(
@@ -96,6 +99,8 @@ contract BalanceGuardHook is IHooks {
         if (nextOwner == address(0) || lower >= upper || lower < TickMath.MIN_TICK || upper > TickMath.MAX_TICK) {
             revert InvalidPosition();
         }
+        (uint128 liquidity,,) = POOL_MANAGER.getPositionInfo(poolId, nextOwner, lower, upper, nextSalt);
+        if (liquidity == 0) revert InvalidPosition();
         positionOwner = nextOwner;
         tickLower = lower;
         tickUpper = upper;
@@ -116,13 +121,11 @@ contract BalanceGuardHook is IHooks {
     */
     function quoteFee(bool zeroForOne) public view returns (uint24 fee, uint256 weight0Wad) {
         FeeCurve.Params memory params = strategy;
-        if (paused) return (params.baseFee, params.targetWad);
-
         (uint256 amount0, uint256 amount1, uint160 sqrtPriceX96) = inventory();
         if (amount0 == 0 && amount1 == 0) return (params.baseFee, params.targetWad);
 
         weight0Wad = Inventory.weight0(amount0, amount1, sqrtPriceX96);
-        fee = FeeCurve.quote(weight0Wad, zeroForOne, params);
+        fee = paused ? params.baseFee : FeeCurve.quote(weight0Wad, zeroForOne, params);
     }
 
     /*
@@ -153,9 +156,10 @@ contract BalanceGuardHook is IHooks {
      * @notice Records the pool id when a dynamic fee pool initializes
      * @param key Pool key of the pool being initialized
     */
-    function beforeInitialize(address, PoolKey calldata key, uint160) external returns (bytes4) {
+    function beforeInitialize(address sender, PoolKey calldata key, uint160) external returns (bytes4) {
         if (msg.sender != address(POOL_MANAGER)) revert NotPoolManager();
         if (!key.fee.isDynamicFee()) revert NotDynamicFee();
+        if (sender != POOL_INITIALIZER || PoolId.unwrap(poolId) != bytes32(0)) revert UnauthorizedPool();
         poolId = key.toId();
         return IHooks.beforeInitialize.selector;
     }
@@ -164,13 +168,18 @@ contract BalanceGuardHook is IHooks {
      * @notice Returns the quoted fee for this swap as an override fee
      * @param params Swap parameters from the PoolManager
     */
-    function beforeSwap(address, PoolKey calldata, IPoolManager.SwapParams calldata params, bytes calldata)
+    function beforeSwap(address, PoolKey calldata key, IPoolManager.SwapParams calldata params, bytes calldata)
         external
         view
         returns (bytes4, BeforeSwapDelta, uint24)
     {
         if (msg.sender != address(POOL_MANAGER)) revert NotPoolManager();
-        (uint24 fee,) = quoteFee(params.zeroForOne);
+        PoolId boundPool = poolId;
+        if (PoolId.unwrap(boundPool) == bytes32(0) || PoolId.unwrap(key.toId()) != PoolId.unwrap(boundPool)) {
+            revert UnauthorizedPool();
+        }
+        uint24 fee = strategy.baseFee;
+        if (!paused) (fee,) = quoteFee(params.zeroForOne);
         return (IHooks.beforeSwap.selector, BeforeSwapDeltaLibrary.ZERO_DELTA, fee | LPFeeLibrary.OVERRIDE_FEE_FLAG);
     }
 
