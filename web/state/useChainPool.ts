@@ -1,10 +1,11 @@
 "use client";
 
-import type { Address, Hex } from "viem";
-import { useReadContract, useReadContracts } from "wagmi";
+import { isAddressEqual, zeroAddress, zeroHash, type Address, type Hex } from "viem";
+import { useReadContracts } from "wagmi";
 import { hookAbi, routerAbi, tokenAbi } from "@/lib/abi";
-import { hookAddress, routerAddress, zeroAddress } from "@/lib/chain";
+import { deploymentError, hookAddress, isLocalRpc, routerAddress, unichainSepolia } from "@/lib/chain";
 import type { FeeParams } from "@/lib/feeCurve";
+import { poolKeyId } from "@/lib/poolKey";
 
 const REFRESH_MS = 12_000;
 
@@ -18,6 +19,7 @@ export type PoolToken = {
 export type ChainPool = {
   hook: Address;
   router?: Address;
+  manager: Address;
   owner: Address;
   poolId: Hex;
   paused: boolean;
@@ -44,9 +46,11 @@ export function useChainPool(account: Address | undefined): ChainPoolState {
   const hook = hookAddress ?? zeroAddress;
   const router = routerAddress ?? zeroAddress;
   const holder = account ?? zeroAddress;
+  const enabled = !deploymentError && hookAddress !== undefined && routerAddress !== undefined;
 
   const hookReads = useReadContracts({
     allowFailure: false,
+    deployless: isLocalRpc,
     contracts: [
       { address: hook, abi: hookAbi, functionName: "quoteFee", args: [true] },
       { address: hook, abi: hookAbi, functionName: "quoteFee", args: [false] },
@@ -57,21 +61,33 @@ export function useChainPool(account: Address | undefined): ChainPoolState {
       { address: hook, abi: hookAbi, functionName: "inventory" },
       { address: hook, abi: hookAbi, functionName: "tickLower" },
       { address: hook, abi: hookAbi, functionName: "tickUpper" },
+      { address: hook, abi: hookAbi, functionName: "POOL_MANAGER" },
     ],
-    query: { enabled: hookAddress !== undefined, refetchInterval: REFRESH_MS },
+    chainId: unichainSepolia.id,
+    query: { enabled, refetchInterval: REFRESH_MS },
   });
 
-  const keyRead = useReadContract({
-    address: router,
-    abi: routerAbi,
-    functionName: "poolKey",
-    query: { enabled: routerAddress !== undefined },
+  const routerReads = useReadContracts({
+    allowFailure: false,
+    deployless: isLocalRpc,
+    contracts: [
+      { address: router, abi: routerAbi, functionName: "poolKey" },
+      { address: router, abi: routerAbi, functionName: "POOL_MANAGER" },
+    ],
+    chainId: unichainSepolia.id,
+    query: { enabled },
   });
-  const token0 = keyRead.data?.[0];
-  const token1 = keyRead.data?.[1];
+  const [key, routerManager] = routerReads.data ?? [];
+  const poolId = hookReads.data?.[4];
+  const manager = hookReads.data?.[9];
+  const wired = key && routerManager && manager && poolId && poolId !== zeroHash
+    && isAddressEqual(key[4], hook) && isAddressEqual(routerManager, manager) && poolKeyId(key) === poolId;
+  const token0 = wired ? key[0] : undefined;
+  const token1 = wired ? key[1] : undefined;
 
   const tokenReads = useReadContracts({
     allowFailure: false,
+    deployless: isLocalRpc,
     contracts: [
       { address: token0 ?? zeroAddress, abi: tokenAbi, functionName: "symbol" },
       { address: token1 ?? zeroAddress, abi: tokenAbi, functionName: "symbol" },
@@ -80,26 +96,32 @@ export function useChainPool(account: Address | undefined): ChainPoolState {
       { address: token0 ?? zeroAddress, abi: tokenAbi, functionName: "allowance", args: [holder, router] },
       { address: token1 ?? zeroAddress, abi: tokenAbi, functionName: "allowance", args: [holder, router] },
     ],
+    chainId: unichainSepolia.id,
     query: { enabled: token0 !== undefined && token1 !== undefined, refetchInterval: REFRESH_MS },
   });
 
   async function refetch(): Promise<void> {
-    await Promise.all([hookReads.refetch(), keyRead.refetch(), tokenReads.refetch()]);
+    if (!enabled) return;
+    await Promise.all([hookReads.refetch(), routerReads.refetch(), ...(wired ? [tokenReads.refetch()] : [])]);
   }
 
-  const error = hookReads.error ?? keyRead.error ?? tokenReads.error ?? undefined;
-  if (!hookAddress || !hookReads.data) {
-    return { error, loading: hookReads.isLoading, refetch };
+  const configurationError = deploymentError ?? (hookReads.data && routerReads.data && !wired
+    ? "The configured hook and router refer to different pools or pool managers."
+    : undefined);
+  const error = configurationError ? new Error(configurationError) : hookReads.error ?? routerReads.error ?? tokenReads.error ?? undefined;
+  if (!hookAddress || !hookReads.data || !wired || !manager) {
+    return { error, loading: hookReads.isLoading || routerReads.isLoading, refetch };
   }
 
-  const [zeroForOneQuote, oneForZeroQuote, paused, strategy, poolId, owner, inventory, tickLower, tickUpper] =
+  const [zeroForOneQuote, oneForZeroQuote, paused, strategy, boundPoolId, owner, inventory, tickLower, tickUpper] =
     hookReads.data;
   const tokens = tokenReads.data;
   const pool: ChainPool = {
     hook: hookAddress,
     router: routerAddress,
+    manager,
     owner,
-    poolId,
+    poolId: boundPoolId,
     paused,
     params: {
       targetWad: strategy[0],

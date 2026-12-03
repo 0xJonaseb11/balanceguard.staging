@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Chart } from "@/components/Chart";
+import { formatFee } from "@/lib/feeCurve";
 import { formatPrice } from "@/lib/inventory";
 import { RANGES, rangeLabels, type RangeOption } from "@/lib/series";
 import { useGuard } from "@/state/guard";
@@ -10,6 +11,10 @@ export function PoolAnalytics() {
   const guard = useGuard();
   const [range, setRange] = useState<RangeOption>(RANGES[1]);
   const pool = guard.pool;
+  const points = guard.series(range);
+  const feeScale = Math.max(1, guard.params.maxFee, ...points.map((point) => point.fee ?? 0));
+  const coverageStart = guard.history && guard.history.nowSeconds - guard.history.coverageStartSeconds < range.seconds
+    ? new Date(guard.history.coverageStartSeconds * 1_000).toLocaleString() : undefined;
 
   return (
     <article className="card">
@@ -34,10 +39,14 @@ export function PoolAnalytics() {
         </p>
       ) : null}
       <div className="legend">
-        <span><i className="swatch inv" />Inventory balance</span>
-        <span><i className="swatch fee" />Swap fee, scaled to the max fee</span>
+        <span><i className="swatch inv" />{guard.mode === "chain" ? "Estimated past inventory and live balance" : "Inventory balance"}</span>
+        <span><i className="swatch fee" />{guard.mode === "chain" ? "Recorded swap fee" : "Simulated fee"}, scaled to {formatFee(feeScale)}</span>
       </div>
-      <Chart points={guard.series(range)} labels={rangeLabels(range)} maxFee={guard.params.maxFee} />
+      {guard.historyPending ? <p className="muted small">Loading swap history.</p> : null}
+      {guard.historyError ? <p className="wallet-error small">Could not refresh swap history. {guard.historyError}</p> : null}
+      {coverageStart ? <p className="muted small">History available since {coverageStart}.</p> : null}
+      {guard.history && !points.some((point) => point.fee !== undefined) ? <p className="muted small">No swaps in the available part of this range.</p> : null}
+      <Chart points={points} labels={rangeLabels(range)} maxFee={feeScale} />
     </article>
   );
 }

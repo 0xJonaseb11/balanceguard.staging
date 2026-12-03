@@ -1,7 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
-import { hookAddress, txUrl } from "@/lib/chain";
+import { deploymentError, hookAddress, txUrl } from "@/lib/chain";
 import { balancedGrowth, formatFee, quote, type FeeParams } from "@/lib/feeCurve";
 import { formatToken, positionAmounts, value0In1, weight0 } from "@/lib/inventory";
 import { formatAgo, historySeries, scenarioSeries, type ChartPoint, type RangeOption } from "@/lib/series";
@@ -32,6 +32,9 @@ export type GuardView = {
   mode: "scenario" | "chain";
   ready: boolean;
   error?: string;
+  history?: Pick<SwapHistory, "coverageStartSeconds" | "nowSeconds">;
+  historyError?: string;
+  historyPending?: boolean;
   weightWad: bigint;
   fee: number;
   quotes: { zeroForOne: number; oneForZero: number };
@@ -93,31 +96,35 @@ function chainActivity(history: SwapHistory | undefined, pool: ChainPool | undef
 function useChainView(): GuardView {
   const wallet = useWalletStatus();
   const chain = useChainPool(wallet.address);
-  const history = useSwapHistory(chain.pool?.poolId);
+  const history = useSwapHistory(chain.pool?.manager, chain.pool?.poolId);
   const pool = chain.pool;
   const params = pool?.params ?? balancedGrowth;
   const weightWad = pool?.weightWad ?? params.targetWad;
   const paused = pool?.paused ?? false;
   const worseningQuote = weightWad > params.targetWad ? pool?.quotes.zeroForOne : pool?.quotes.oneForZero;
-  const failure = chain.error ?? history.error ?? undefined;
 
   async function refresh(): Promise<void> {
-    await Promise.all([chain.refetch(), history.refetch()]);
+    await Promise.all([chain.refetch(), ...(pool ? [history.refetch()] : [])]);
   }
 
   function series(range: RangeOption): ChartPoint[] {
-    if (!pool || !history.data) return historySeries([], weightWad, range, params);
+    if (!pool) return [];
+    if (!history.data) return historySeries([], weightWad, range);
     const points = history.data.swaps.map((swap) => ({
       secondsAgo: history.data.nowSeconds - swap.timestamp,
       weightWad: weightAtPrice(swap.sqrtPriceX96, pool),
+      fee: swap.fee,
     }));
-    return historySeries(points, weightWad, range, params);
+    return historySeries(points, weightWad, range);
   }
 
   return {
     mode: "chain",
     ready: pool !== undefined,
-    error: failure ? walletErrorMessage(failure) : undefined,
+    error: chain.error ? walletErrorMessage(chain.error) : undefined,
+    history: history.data,
+    historyError: history.error ? walletErrorMessage(history.error) : undefined,
+    historyPending: Boolean(pool && history.isPending && !history.error),
     weightWad,
     fee: worseningQuote ?? params.baseFee,
     quotes: pool?.quotes ?? { zeroForOne: params.baseFee, oneForZero: params.baseFee },
@@ -151,7 +158,7 @@ function useScenarioView(): GuardView {
     params,
     paused: scenario.paused,
     activity: scenario.activity,
-    series: (range) => scenarioSeries(weightWad, range, params),
+    series: (range) => scenarioSeries(weightWad, range, params, scenario.paused),
     isOwner: false,
     scenario: { step: scenario.step, runSimulation: scenario.runSimulation, setPaused: scenario.setPaused },
     refresh: async () => {},
@@ -167,7 +174,7 @@ function ScenarioGuard({ children }: { children: ReactNode }) {
 }
 
 export function GuardProvider({ children }: { children: ReactNode }) {
-  if (hookAddress) return <ChainGuard>{children}</ChainGuard>;
+  if (hookAddress || deploymentError) return <ChainGuard>{children}</ChainGuard>;
   return <ScenarioGuard>{children}</ScenarioGuard>;
 }
 

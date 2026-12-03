@@ -1,3 +1,5 @@
+import { maxUint256 } from "viem";
+
 export const WAD = 10n ** 18n;
 export const PROTOCOL_FEE_CAP = 1_000_000;
 
@@ -22,6 +24,7 @@ export function validateParams(params: FeeParams): string | undefined {
   if (params.minFee > params.baseFee) return "Min fee must not exceed the base fee.";
   if (params.baseFee > params.maxFee) return "Base fee must not exceed the max fee.";
   if (params.maxFee >= PROTOCOL_FEE_CAP) return "Max fee must stay under 100%.";
+  if (params.slope > maxUint256) return "Slope must fit in an unsigned 256-bit integer.";
   return undefined;
 }
 
@@ -54,8 +57,10 @@ export function formatWeight(weightWad: bigint): string {
 }
 
 export function bandCopy(params: FeeParams): string {
-  const target = (params.targetWad * 100n) / WAD;
-  return `Keep inventory within ${target - 5n}% to ${target + 5n}% with adaptive fees.`;
+  const band = (5n * WAD) / 100n;
+  const lower = params.targetWad < band ? 0n : params.targetWad - band;
+  const upper = params.targetWad > WAD - band ? WAD : params.targetWad + band;
+  return `Inventory monitoring band: ${formatWeight(lower)} to ${formatWeight(upper)}.`;
 }
 
 export function riskLabel(weightWad: bigint, params: FeeParams = balancedGrowth): "Low" | "Medium" | "High" {

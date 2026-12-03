@@ -37,7 +37,7 @@ contract DeployBalanceGuard is Script {
      * @notice Deploys with PRIVATE_KEY and logs the contract addresses
     */
     function run() external returns (Deployment memory deployment) {
-        deployment = deploy(vm.envUint("PRIVATE_KEY"));
+        deployment = deploy(vm.envUint("PRIVATE_KEY"), IPoolManager(vm.envOr("POOL_MANAGER_ADDRESS", POOL_MANAGER)));
         console2.log("hook", address(deployment.hook));
         console2.log("router", address(deployment.router));
         console2.log("token0", Currency.unwrap(deployment.key.currency0));
@@ -49,12 +49,15 @@ contract DeployBalanceGuard is Script {
      * @param privateKey Private key of the deployer
     */
     function deploy(uint256 privateKey) public returns (Deployment memory deployment) {
+        return deploy(privateKey, IPoolManager(POOL_MANAGER));
+    }
+
+    function deploy(uint256 privateKey, IPoolManager manager) public returns (Deployment memory deployment) {
         address deployer = vm.addr(privateKey);
-        IPoolManager manager = IPoolManager(POOL_MANAGER);
 
         vm.startBroadcast(privateKey);
-        deployment.hook = _deployHook(manager, deployer);
         deployment.seed = new PoolSeed(manager);
+        deployment.hook = _deployHook(manager, deployer, address(deployment.seed));
         deployment.key = _openPool(deployment.seed, deployment.hook, deployer);
         deployment.hook.setPosition(address(deployment.seed), -SEED_RANGE, SEED_RANGE, bytes32(0));
         deployment.router = new GuardRouter(manager, deployment.key);
@@ -66,11 +69,14 @@ contract DeployBalanceGuard is Script {
      * @param manager PoolManager the hook serves
      * @param owner Address that owns the hook
     */
-    function _deployHook(IPoolManager manager, address owner) private returns (BalanceGuardHook hook) {
-        bytes memory args = abi.encode(manager, owner);
+    function _deployHook(IPoolManager manager, address owner, address initializer)
+        private
+        returns (BalanceGuardHook hook)
+    {
+        bytes memory args = abi.encode(manager, owner, initializer);
         bytes32 initCodeHash = keccak256(abi.encodePacked(type(BalanceGuardHook).creationCode, args));
         (address predicted, bytes32 salt) = HookMiner.mine(CREATE2_FACTORY, initCodeHash);
-        hook = new BalanceGuardHook{salt: salt}(manager, owner);
+        hook = new BalanceGuardHook{salt: salt}(manager, owner, initializer);
         if (address(hook) != predicted) revert HookMiner.MineFailed();
     }
 

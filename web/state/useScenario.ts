@@ -30,7 +30,7 @@ export function useScenario() {
   function runSimulation(zeroForOne: boolean) {
     const next = applyTrade(amount0, amount1, zeroForOne, TRADE_POINTS);
     const nextWeight = weight0(next.amount0, next.amount1);
-    const nextFee = quote(nextWeight, nextWeight > balancedGrowth.targetWad, balancedGrowth);
+    const nextFee = paused ? balancedGrowth.baseFee : quote(nextWeight, nextWeight > balancedGrowth.targetWad, balancedGrowth);
     setAmount0(next.amount0);
     setAmount1(next.amount1);
     setStep(3);

@@ -20,10 +20,10 @@ contract GuardRouterTest is Deployers {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
 
-        bytes memory args = abi.encode(manager, address(this));
+        bytes memory args = abi.encode(manager, address(this), address(this));
         bytes32 initCodeHash = keccak256(abi.encodePacked(type(BalanceGuardHook).creationCode, args));
         (, bytes32 salt) = HookMiner.mine(address(this), initCodeHash);
-        BalanceGuardHook hook = new BalanceGuardHook{salt: salt}(IPoolManager(manager), address(this));
+        BalanceGuardHook hook = new BalanceGuardHook{salt: salt}(IPoolManager(manager), address(this), address(this));
 
         (key,) = initPoolAndAddLiquidity(
             currency0, currency1, IHooks(address(hook)), LPFeeLibrary.DYNAMIC_FEE_FLAG, SQRT_PRICE_1_1
@@ -59,6 +59,28 @@ contract GuardRouterTest is Deployers {
         vm.prank(trader);
         vm.expectRevert();
         router.swapExactIn(true, 1e15, 1e15);
+    }
+
+    function test_quoteRequiresNoApprovalAndMatchesSwap() public {
+        vm.startPrank(trader);
+        _token(currency0).approve(address(router), 0);
+        uint256 quoted = router.quoteExactIn(true, 1e15);
+        assertEq(_token(currency0).balanceOf(trader), 10 ether);
+        assertEq(_token(currency1).balanceOf(trader), 10 ether);
+        _token(currency0).approve(address(router), 1e15);
+        assertEq(router.swapExactIn(true, 1e15, quoted), quoted);
+        vm.stopPrank();
+    }
+
+    function test_rejectsPartialFillWithoutPayingInput() public {
+        uint256 balanceBefore = _token(currency0).balanceOf(trader);
+        vm.startPrank(trader);
+        vm.expectPartialRevert(GuardRouter.IncompleteSwap.selector);
+        router.quoteExactIn(true, 100 ether);
+        vm.expectPartialRevert(GuardRouter.IncompleteSwap.selector);
+        router.swapExactIn(true, 100 ether, 0);
+        vm.stopPrank();
+        assertEq(_token(currency0).balanceOf(trader), balanceBefore);
     }
 
     function test_zeroAmountReverts() public {
