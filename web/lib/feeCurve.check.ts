@@ -1,5 +1,6 @@
 import { balancedGrowth, quote, validateParams } from "./feeCurve";
 import { START_AMOUNT0, START_AMOUNT1, positionAmounts, weight0 } from "./inventory";
+import { RANGES, historySeries, scenarioSeries } from "./series";
 import { sqrtPriceAtTick } from "./tickMath";
 
 function expectEqual(label: string, actual: bigint | number | string | undefined, expected: bigint | number | string | undefined) {
@@ -29,5 +30,12 @@ expectEqual("weight at 120", weight0(held.amount0, held.amount1, price120), 4014
 
 expectEqual("balanced growth is valid", validateParams(balancedGrowth), undefined);
 expectEqual("inverted bounds", validateParams({ ...balancedGrowth, minFee: 4000 }), "Min fee must not exceed the base fee.");
+
+const previousSwaps = historySeries([{ secondsAgo: 120, weightWad: weight, fee: 1810 }], weight, RANGES[0]);
+expectEqual("first observed trade starts history", previousSwaps[0].position, 1 - 120 / RANGES[0].seconds);
+expectEqual("history uses the recorded fee", previousSwaps[0].fee, 1810);
+expectEqual("live weight point has no historical fee", previousSwaps.at(-1)?.fee, undefined);
+expectEqual("empty history shows only live weight", historySeries([], weight, RANGES[0]).length, 1);
+expectEqual("paused scenario quotes the base fee", scenarioSeries(weight, RANGES[0], balancedGrowth, true).at(-1)?.fee, 3000);
 
 console.log("fee curve check ok");

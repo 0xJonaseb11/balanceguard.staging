@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatUnits, parseUnits } from "viem";
 import { useWriteContract } from "wagmi";
 import { hookAbi } from "@/lib/abi";
-import { txUrl } from "@/lib/chain";
+import { txUrl, unichainSepolia } from "@/lib/chain";
 import { validateParams, type FeeParams } from "@/lib/feeCurve";
 import { useTransaction } from "@/lib/useTransaction";
 import { useWalletStatus } from "@/lib/useWalletStatus";
@@ -79,10 +79,11 @@ export function StrategyForm() {
   const canSubmit = guard.isOwner && wallet.ready && hook !== undefined && !problem && !tx.busy;
 
   function submit() {
-    if (!hook) return;
+    if (!canSubmit || !hook || !wallet.address) return;
+    const account = wallet.address;
     void tx.run("Confirm in your wallet", async () => {
       const params = parseDraft(draft);
-      await tx.confirm(write.mutateAsync({ address: hook, abi: hookAbi, functionName: "setStrategy", args: [params] }));
+      await tx.confirm(write.mutateAsync({ account, chainId: unichainSepolia.id, address: hook, abi: hookAbi, functionName: "setStrategy", args: [params] }));
       await guard.refresh();
     });
   }

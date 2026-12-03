@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.26;
 
-import {SafeCast} from "@openzeppelin/contracts/utils/math/SafeCast.sol";
+import {FullMath} from "v4-core/libraries/FullMath.sol";
 
 /*
  * @title FeeCurve
@@ -63,31 +63,13 @@ library FeeCurve {
         if (weight0Wad > WAD) revert InvalidWeight();
 
         uint256 pressure = weight0Wad > params.targetWad ? weight0Wad - params.targetWad : params.targetWad - weight0Wad;
-        uint256 adjustment = params.slope * pressure / WAD;
+        uint256 adjustment = FullMath.mulDiv(params.slope, pressure, WAD);
         bool worsens = zeroForOne == (weight0Wad > params.targetWad);
-        uint256 fee = worsens ? uint256(params.baseFee) + adjustment : _discount(params.baseFee, adjustment);
-        return _clamp(fee, params.minFee, params.maxFee);
-    }
-
-    /*
-     * @notice Subtracts the adjustment from the base fee, floored at zero
-     * @param baseFee Base fee
-     * @param adjustment Fee reduction to subtract
-    */
-    function _discount(uint24 baseFee, uint256 adjustment) private pure returns (uint256) {
-        if (adjustment >= baseFee) return 0;
-        return uint256(baseFee) - adjustment;
-    }
-
-    /*
-     * @notice Limits a fee to the min and max bounds
-     * @param fee Fee before clamping
-     * @param minFee Lowest allowed fee
-     * @param maxFee Highest allowed fee
-    */
-    function _clamp(uint256 fee, uint24 minFee, uint24 maxFee) private pure returns (uint24) {
-        if (fee < minFee) return minFee;
-        if (fee > maxFee) return maxFee;
-        return SafeCast.toUint24(fee);
+        if (worsens) {
+            if (adjustment >= params.maxFee - params.baseFee) return params.maxFee;
+            return params.baseFee + uint24(adjustment);
+        }
+        if (adjustment >= params.baseFee - params.minFee) return params.minFee;
+        return params.baseFee - uint24(adjustment);
     }
 }

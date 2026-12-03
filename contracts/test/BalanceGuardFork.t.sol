@@ -12,12 +12,15 @@ import {HookMiner} from "../src/libraries/HookMiner.sol";
 
 contract BalanceGuardForkTest is Test {
     uint256 internal constant DEPLOYER_KEY = uint256(keccak256("balanceguard fork deployer"));
+    uint256 internal constant FORK_BLOCK = 68_336_438;
     address internal trader = makeAddr("trader");
 
     DeployBalanceGuard.Deployment internal deployment;
 
     function setUp() public {
-        vm.createSelectFork("https://sepolia.unichain.org");
+        string memory rpcUrl = vm.envOr("UNICHAIN_SEPOLIA_RPC_URL", string(""));
+        vm.skip(bytes(rpcUrl).length == 0, "Set UNICHAIN_SEPOLIA_RPC_URL to run the fork tests");
+        vm.createSelectFork(rpcUrl, FORK_BLOCK);
         deployment = new DeployBalanceGuard().deploy(DEPLOYER_KEY);
     }
 

@@ -7,6 +7,7 @@ import {LPFeeLibrary} from "v4-core/libraries/LPFeeLibrary.sol";
 import {StateLibrary} from "v4-core/libraries/StateLibrary.sol";
 import {TickMath} from "v4-core/libraries/TickMath.sol";
 import {PoolKey} from "v4-core/types/PoolKey.sol";
+import {PoolId} from "v4-core/types/PoolId.sol";
 import {BalanceDelta} from "v4-core/types/BalanceDelta.sol";
 import {Deployers} from "v4-core-test/utils/Deployers.sol";
 import {BalanceGuardHook} from "../src/BalanceGuardHook.sol";
@@ -24,10 +25,10 @@ contract BalanceGuardHookTest is Deployers {
         deployFreshManagerAndRouters();
         deployMintAndApprove2Currencies();
 
-        bytes memory args = abi.encode(manager, address(this));
+        bytes memory args = abi.encode(manager, address(this), address(this));
         bytes32 initCodeHash = keccak256(abi.encodePacked(type(BalanceGuardHook).creationCode, args));
         (address predicted, bytes32 salt) = HookMiner.mine(address(this), initCodeHash);
-        hook = new BalanceGuardHook{salt: salt}(IPoolManager(manager), address(this));
+        hook = new BalanceGuardHook{salt: salt}(IPoolManager(manager), address(this), address(this));
         assertEq(address(hook), predicted);
 
         (key,) = initPoolAndAddLiquidity(
@@ -37,11 +38,7 @@ contract BalanceGuardHookTest is Deployers {
 
     function test_staticFeePoolReverts() public {
         PoolKey memory staticKey = PoolKey({
-            currency0: currency0,
-            currency1: currency1,
-            fee: 3000,
-            tickSpacing: 60,
-            hooks: IHooks(address(hook))
+            currency0: currency0, currency1: currency1, fee: 3000, tickSpacing: 60, hooks: IHooks(address(hook))
         });
         (bool ok, bytes memory reason) =
             address(manager).call(abi.encodeCall(manager.initialize, (staticKey, SQRT_PRICE_1_1)));
@@ -58,8 +55,27 @@ contract BalanceGuardHookTest is Deployers {
     function test_pausedSwapUsesBaseFee() public {
         _trackHeavyPosition();
         hook.setPaused(true);
+        (uint24 fee, uint256 weight) = hook.quoteFee(true);
+        assertEq(fee, FeeCurve.BALANCED_GROWTH_BASE_FEE);
+        assertEq(weight, FeeCurve.WAD);
         BalanceDelta delta = swap(key, true, -1e15, ZERO_BYTES);
         assertApproxEqAbs(_out(delta), (1e15 * 997_000) / 1_000_000, 1e12);
+    }
+
+    function test_bindingRejectsAnotherPool() public {
+        PoolKey memory otherKey = key;
+        otherKey.tickSpacing = 30;
+        bytes32 boundPool = PoolId.unwrap(hook.poolId());
+        (bool ok, bytes memory reason) =
+            address(manager).call(abi.encodeCall(manager.initialize, (otherKey, SQRT_PRICE_1_1)));
+        assertFalse(ok);
+        assertTrue(_contains(reason, BalanceGuardHook.UnauthorizedPool.selector));
+        assertEq(PoolId.unwrap(hook.poolId()), boundPool);
+    }
+
+    function test_cannotTrackAnEmptyPosition() public {
+        vm.expectRevert(BalanceGuardHook.InvalidPosition.selector);
+        hook.setPosition(address(this), -120, 120, bytes32(0));
     }
 
     function test_tokenHeavyPositionChargesTheCap() public {
@@ -91,10 +107,7 @@ contract BalanceGuardHookTest is Deployers {
 
         (uint160 sqrtPriceX96,,,) = manager.getSlot0(key.toId());
         (uint256 amount0, uint256 amount1) = Inventory.amounts(
-            positionLiquidity,
-            sqrtPriceX96,
-            TickMath.getSqrtPriceAtTick(-120),
-            TickMath.getSqrtPriceAtTick(120)
+            positionLiquidity, sqrtPriceX96, TickMath.getSqrtPriceAtTick(-120), TickMath.getSqrtPriceAtTick(120)
         );
         uint256 fullWeight = Inventory.weight0(amount0 + fees0, amount1 + fees1, sqrtPriceX96);
         (, uint256 quoted) = hook.quoteFee(true);

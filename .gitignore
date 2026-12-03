@@ -6,6 +6,7 @@ broadcast/
 # node
 node_modules/
 .next/
+.next-e2e/
 dist/
 build/
 .turbo/
@@ -25,8 +26,6 @@ types/ethers-contracts/
 .pnp.*
 
 # secrets
-.env
-.env.*
 !.env.example
 
 # os and logs
@@ -43,6 +42,10 @@ pnpm-debug.log*
 web/AGENTS.md
 web/dist-check/
 web/dist-scripts/
+web/next-env.d.ts
+web/playwright-report/
+web/test-results/
 
 .cursor/
 .vercel
+config.bat
