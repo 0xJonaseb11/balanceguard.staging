@@ -4,8 +4,8 @@ import { Providers } from "./providers";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "balanceguard",
-  description: "Smarter liquidity. Greater control.",
+  title: "BalanceGuard | Inventory-aware swap fees",
+  description: "An inventory-aware Uniswap v4 hook and dashboard for Unichain Sepolia.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

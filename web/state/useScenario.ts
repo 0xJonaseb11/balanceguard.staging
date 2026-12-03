@@ -13,18 +13,11 @@ export type ActivityItem = {
   href?: string;
 };
 
-export type ScenarioStep = 0 | 1 | 2 | 3;
-
 export function useScenario() {
   const [amount0, setAmount0] = useState(START_AMOUNT0);
   const [amount1, setAmount1] = useState(START_AMOUNT1);
   const [paused, setPaused] = useState(false);
-  const [step, setStep] = useState<ScenarioStep>(0);
-  const [activity, setActivity] = useState<ActivityItem[]>([
-    { id: "fee", text: "Fee adjusted to 0.40%", ago: "2m ago" },
-    { id: "strategy", text: "Strategy updated", ago: "10m ago" },
-    { id: "liquidity", text: "Liquidity added: $25,000", ago: "15m ago" },
-  ]);
+  const [activity, setActivity] = useState<ActivityItem[]>([]);
   const weightWad = weight0(amount0, amount1);
 
   function runSimulation(zeroForOne: boolean) {
@@ -33,12 +26,15 @@ export function useScenario() {
     const nextFee = paused ? balancedGrowth.baseFee : quote(nextWeight, nextWeight > balancedGrowth.targetWad, balancedGrowth);
     setAmount0(next.amount0);
     setAmount1(next.amount1);
-    setStep(3);
     setActivity((items) => [
-      { id: crypto.randomUUID(), text: `Fee adjusted to ${formatFee(nextFee)}`, ago: "just now" },
+      {
+        id: crypto.randomUUID(),
+        text: `Simulated sale of ${zeroForOne ? "token0" : "token1"} · Higher directional fee ${formatFee(nextFee)}`,
+        ago: "",
+      },
       ...items,
     ]);
   }
 
-  return { weightWad, paused, setPaused, step, activity, runSimulation };
+  return { amount0, amount1, weightWad, paused, setPaused, activity, runSimulation };
 }

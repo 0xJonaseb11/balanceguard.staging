@@ -19,8 +19,8 @@ export function Dashboard() {
 
   return (
     <>
-      <h1>Welcome to <em>balanceguard</em></h1>
-      <p className="lede">Smarter liquidity. Greater control.</p>
+      <h1><em>BalanceGuard</em></h1>
+      <p className="lede">Inventory-aware swap fees for Uniswap v4.</p>
       <section className="grid-4">
         <LiquidityCard view={guard} />
         <article className="card">

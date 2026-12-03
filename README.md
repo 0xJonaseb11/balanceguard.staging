@@ -1,12 +1,30 @@
-# balanceguard
+# BalanceGuard
 
-BalanceGuard is a Uniswap v4 hook and dashboard for a single Unichain Sepolia pool. Before each swap, the hook prices the trade from the spot value of its tracked liquidity position, including accrued fees. The direction that initially moves inventory away from its target pays a higher fee. The direction that initially moves inventory back pays less. Trade size and market activity can still move inventory past the target.
+[Live dashboard](https://balanceguard.vercel.app)
 
-Balanced Growth defaults to a 50% token0 value target and a 0.30% base fee, with a 0.05% floor and a 0.50% cap. The dashboard highlights the 45% to 55% monitoring band. Fees adjust within the band too. Pausing applies the base fee in both directions while the dashboard continues to show measured inventory.
+**Inventory-aware swap fees for Uniswap v4 on Unichain Sepolia.**
 
-## Previous Unichain Sepolia deployment
+A fixed-fee pool charges the same rate in both directions, even when one trade would worsen an inventory imbalance and the reverse trade would help correct it. BalanceGuard uses the swap fee to create a price incentive for trades that move a tracked liquidity position closer to its target allocation.
 
-Chain ID 1301. Deploy block [68336438](https://sepolia.uniscan.xyz/block/68336438). These addresses are retained as deployment history. Deploy the contracts from this checkout and use the resulting addresses for the current dashboard and its router quotes.
+## How it works
+
+1. **Measure the position.** Before a swap, the hook reads the tracked position’s token amounts and accrued fees. It converts both sides to a common value using the pool’s spot price and calculates token0’s share.
+2. **Price the direction.** If token0 is above target, selling token0 into the pool increases the imbalance, so the hook raises that fee. Selling token1 into the pool moves inventory toward the target, so the hook discounts that fee. The directions reverse when token0 is below target.
+3. **Apply the fee on-chain.** The adjustment grows with the distance from target and stays within the strategy’s fee bounds. The hook returns the fee to Uniswap v4’s PoolManager before execution, so the policy applies at the pool level. [Hook](contracts/src/BalanceGuardHook.sol) · [Fee curve](contracts/src/libraries/FeeCurve.sol)
+
+The default **Balanced Growth** strategy targets a **50% token0 value share**, with a **0.30% base fee** and bounds of **0.05% to 0.50%**. At a **52.1%** token0 share, for example, the default quotes are **0.35%** to sell token0 and **0.25%** to sell token1. Quotes use the inventory before the swap, so a large trade can overshoot the target.
+
+## What to look for in the dashboard
+
+- **Directional quotes.** Compare the fee for each swap direction at the same inventory weight. After a swap moves the position farther from target, the difference between the quotes grows until the fee bounds apply.
+- **Swap and receipt.** The router executes exact-input swaps with minimum-output protection. **Activity** links each live swap to its transaction and displays the fee recorded by the PoolManager. The analytics chart labels historical inventory as estimated. [Router](contracts/src/GuardRouter.sol)
+- **Strategy controls.** The manager can tune the target, base fee, bounds, and sensitivity. Pausing adaptive pricing brings both directions back to the base fee while the dashboard continues to show the position’s measured inventory.
+
+Foundry covers the fee curve, inventory math, and contract behavior on a pinned Unichain Sepolia fork. Browser tests exercise wallet connection, faucet claims, swaps in both directions, and manager controls against a local v4 PoolManager. [Contract tests](contracts/test) · [Browser tests](web/e2e)
+
+## Deployed contracts
+
+Unichain Sepolia · Chain ID **1301** · [Deployment block 68336438](https://sepolia.uniscan.xyz/block/68336438)
 
 | Contract | Address |
 | --- | --- |
@@ -16,80 +34,3 @@ Chain ID 1301. Deploy block [68336438](https://sepolia.uniscan.xyz/block/6833643
 | GTB token0 | [0x025E35cB1AFE15BA3890fbd08D22195fAf18a1b1](https://sepolia.uniscan.xyz/address/0x025E35cB1AFE15BA3890fbd08D22195fAf18a1b1) |
 | GTA token1 | [0x5d46F24109fF5E0f8ef50913Fc673b8CAf30587d](https://sepolia.uniscan.xyz/address/0x5d46F24109fF5E0f8ef50913Fc673b8CAf30587d) |
 | PoolManager (Uniswap v4) | [0x00B036B58a818B1BC34d502D3fE730Db729e62AC](https://sepolia.uniscan.xyz/address/0x00B036B58a818B1BC34d502D3fE730Db729e62AC) |
-
-## Layout
-
-- `contracts/` contains the Foundry project. `BalanceGuardHook` binds to one pool and applies the strategy. `Inventory` computes the position’s token amounts and value shares. `PoolSeed` initializes and funds the pool. `GuardRouter` previews and executes full exact-input swaps with minimum-output protection. Each `GuardToken` faucet mints 100 test tokens.
-- `web/` contains the Next.js dashboard. Live balances and quotes come from the contracts. The analytics chart shows recorded swap fees and estimates historical inventory from the current position range and historical swap prices. The history view reports its coverage and retains up to 250 swaps across the most recent 50,000 blocks.
-
-## Test
-
-Install Foundry, use Node.js 22, and initialize the pinned dependencies from the repo root.
-
-```bash
-git submodule update --init --recursive
-forge test
-cd web
-npm ci
-npm run check:fee
-npx playwright install chromium
-npm run test:e2e
-```
-
-The end-to-end suite starts a disposable Anvil chain and deploys a real v4 PoolManager and BalanceGuard. It checks that deployment sync rejects an incomplete broadcast, then runs production builds in scenario and live modes. The browser connects through an injected test wallet and sends actual localhost transactions for faucet claims, approvals, swaps, pause, strategy updates, and resume. It also checks the displayed fees against on-chain receipts. Set `BALANCEGUARD_E2E_CHANNEL=chrome` to use an installed Chrome instead of Playwright’s Chromium.
-
-Run the fork suite separately against the pinned Unichain Sepolia block:
-
-```bash
-UNICHAIN_SEPOLIA_RPC_URL=https://sepolia.unichain.org forge test --match-contract BalanceGuardForkTest
-```
-
-## Deploy to Unichain Sepolia
-
-Copy `.env.example` to `.env` and set `PRIVATE_KEY` for the funded testnet deployer. The deployer becomes the strategy manager. The script creates the seeder, mines the hook’s CREATE2 address, deploys both faucet tokens, initializes the dynamic-fee pool, and deploys the router.
-
-```bash
-forge script contracts/script/Deploy.s.sol --rpc-url https://sepolia.unichain.org --broadcast
-cd web
-npm run sync:deployment
-```
-
-Sync requires successful receipts for the complete broadcast and checks the pool, hook, router, and seeded position on the configured chain before writing `web/.env.local`.
-
-## Dashboard
-
-```bash
-cd web
-npm ci
-npm run dev
-```
-
-Open http://localhost:3000. Without deployment variables the dashboard runs a local simulation. With a synced deployment it reads the live pool.
-
-1. Connect a browser wallet and switch to Unichain Sepolia. Fund the wallet with testnet ETH for gas.
-2. Choose **Get test tokens** and confirm one faucet transaction for each token.
-3. Choose a direction and amount. Review expected output and minimum received, then select **Run trade**. Approve the requested amount if the router needs allowance, then confirm the swap.
-4. Check the balance, directional fees, and swap receipt in Activity. An amount the pool cannot fill is rejected in the preview.
-5. Use the deployer wallet to edit strategy parameters in **Strategies** and pause or resume adaptive fees in **Pool Settings**.
-
-## Host on Vercel
-
-Set the project root to `web`. Copy `NEXT_PUBLIC_HOOK_ADDRESS`, `NEXT_PUBLIC_ROUTER_ADDRESS`, and `NEXT_PUBLIC_DEPLOY_BLOCK` from the verified environment file into Vercel, then rebuild. These values are compiled into the frontend, so update them together after each deployment. The default RPC is Unichain Sepolia. If setting `NEXT_PUBLIC_RPC_URL`, use a browser-accessible endpoint intended for public use.
-
-## Local fork with a browser wallet
-
-```bash
-anvil --fork-url https://sepolia.unichain.org --chain-id 1301
-```
-
-In a second terminal, deploy with an Anvil account key:
-
-```bash
-FOUNDRY_BROADCAST=broadcast/local FOUNDRY_CACHE_PATH=cache/local PRIVATE_KEY=<anvil-account-key> \
-  forge script contracts/script/Deploy.s.sol --rpc-url http://127.0.0.1:8545 --broadcast
-cd web
-NEXT_PUBLIC_RPC_URL=http://127.0.0.1:8545 npm run sync:deployment -- ../broadcast/local/Deploy.s.sol/1301/run-latest.json
-npm run dev
-```
-
-Configure localhost RPC on chain ID 1301 in the test wallet and import an Anvil account. The local fork and public testnet share a chain ID, so check the wallet RPC before submitting. To switch the dashboard back to public testnet, sync from the public broadcast and rebuild.

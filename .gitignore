@@ -26,8 +26,6 @@ types/ethers-contracts/
 .pnp.*
 
 # secrets
-.env
-.env.*
 !.env.example
 
 # os and logs
@@ -50,3 +48,4 @@ web/test-results/
 
 .cursor/
 .vercel
+config.bat

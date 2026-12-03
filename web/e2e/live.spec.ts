@@ -87,7 +87,7 @@ test("trader and manager complete the documented live flow", async ({ page, brow
   await page.goto("/");
   await expect(page.getByText("Live pool", { exact: true })).toBeVisible();
   await expect(page.getByText(/Expected output .*Minimum received/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run trade" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Swap", exact: true })).toBeDisabled();
   await connect(page);
   await expect.poll(() => page.evaluate(() => Reflect.get(window, "ethereum").request({ method: "eth_chainId" }))).toBe("0x515");
   await expect(page.getByText(/Not enough .*Get test tokens first/)).toBeVisible();
@@ -104,9 +104,9 @@ test("trader and manager complete the documented live flow", async ({ page, brow
   const amount = page.getByLabel("Amount");
   await amount.fill("100");
   await expect(page.getByText("The pool cannot fill this amount. Enter a smaller amount.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Run trade" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Swap", exact: true })).toBeDisabled();
   await amount.fill("3");
-  await page.getByRole("button", { name: "Run trade" }).click();
+  await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.locator(".step.on")).toHaveCount(3);
   const first = await recordedSwap(page, manager, initial[0]);
   expect(first.amount0).toBe(-3n * 10n ** 18n);
@@ -120,7 +120,7 @@ test("trader and manager complete the documented live flow", async ({ page, brow
 
   await page.getByLabel("Trade direction").selectOption("1");
   await amount.fill("2");
-  await page.getByRole("button", { name: "Run trade" }).click();
+  await page.getByRole("button", { name: "Swap", exact: true }).click();
   await expect(page.locator(".step.on")).toHaveCount(3);
   const second = await recordedSwap(page, manager, restoring[0]);
   expect(second.amount1).toBe(-2n * 10n ** 18n);
