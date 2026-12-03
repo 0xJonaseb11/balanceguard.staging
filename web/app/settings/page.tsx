@@ -32,7 +32,7 @@ export default function SettingsPage() {
           <h2>Contracts</h2>
           {guard.mode === "scenario" ? (
             <p className="muted small">
-              No live pool configured. Deploy the pool and run npm run sync:deployment to write web/.env.local.
+              Contract addresses are available in live pool mode.
             </p>
           ) : (
             <ul className="activity">

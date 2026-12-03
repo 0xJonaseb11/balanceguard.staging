@@ -8,7 +8,7 @@ export function ChainNotice() {
   if (guard.mode === "scenario") {
     return (
       <p className="notice small">
-        Showing scenario data. Deploy the pool, run npm run sync:deployment, then restart the dashboard for live data.
+        Simulation mode uses a sample position and a fixed price. Trades run in your browser.
       </p>
     );
   }

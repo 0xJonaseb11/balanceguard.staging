@@ -1,18 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import { TradeSteps } from "@/components/TradeSteps";
-import type { ScenarioControls } from "@/state/guard";
+import { formatFee } from "@/lib/feeCurve";
+import { useGuard, type ScenarioControls } from "@/state/guard";
 
 export function SimulationPanel({ scenario }: { scenario: ScenarioControls }) {
+  const { quotes } = useGuard();
   const [zeroForOne, setZeroForOne] = useState(true);
 
   return (
     <article className="card">
       <div className="card-head">
         <div>
-          <h2>Simulation playground</h2>
-          <p className="muted small">Test how balanceguard reacts to market conditions.</p>
+          <h2>Simulate a trade</h2>
         </div>
         <button className="primary" style={{ width: "auto" }} type="button" onClick={() => scenario.runSimulation(zeroForOne)}>
           Run simulation
@@ -25,7 +25,10 @@ export function SimulationPanel({ scenario }: { scenario: ScenarioControls }) {
           <option value="1">Sell token1</option>
         </select>
       </label>
-      <TradeSteps step={scenario.step} />
+      <div className="bounds">
+        <div><div className="muted small">Sell token0 fee</div><strong>{formatFee(quotes.zeroForOne)}</strong></div>
+        <div><div className="muted small">Sell token1 fee</div><strong>{formatFee(quotes.oneForZero)}</strong></div>
+      </div>
     </article>
   );
 }

@@ -29,7 +29,7 @@ function parseAmount(value: string): { amountIn?: bigint; error?: string } {
 
 function tradeBlocker(pool: ChainPool | undefined, connected: boolean, wrongChain: boolean): string | undefined {
   if (!pool) return "Reading the pool.";
-  if (!pool.router) return "Set NEXT_PUBLIC_ROUTER_ADDRESS to trade against the pool.";
+  if (!pool.router) return "Swaps are unavailable for this pool.";
   if (!pool.token0 || !pool.token1) return "Reading the pool tokens.";
   if (!connected) return "Connect a wallet to trade.";
   if (wrongChain) return "Switch the wallet to Unichain Sepolia.";
@@ -123,8 +123,7 @@ export function TradePanel() {
     <article className="card">
       <div className="card-head">
         <div>
-          <h2>Trade playground</h2>
-          <p className="muted small">Swap against the live pool and watch the hook move the fee.</p>
+          <h2>Swap</h2>
         </div>
         <button className="ghost" type="button" disabled={Boolean(blocker) || tx.busy} onClick={claimTokens}>
           Get test tokens
@@ -143,7 +142,7 @@ export function TradePanel() {
           <input inputMode="decimal" value={amount} disabled={tx.busy} onChange={(event) => setAmount(event.target.value)} />
         </label>
         <button className="primary" type="button" disabled={Boolean(blocker || balanceError || preview.error) || !preview.data || tx.busy} onClick={trade}>
-          {tx.busy ? "Working" : "Run trade"}
+          {tx.busy ? "Working" : "Swap"}
         </button>
       </div>
       <p className="muted small">

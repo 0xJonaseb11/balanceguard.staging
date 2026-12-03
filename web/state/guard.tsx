@@ -9,7 +9,7 @@ import { sqrtPriceAtTick } from "@/lib/tickMath";
 import { walletErrorMessage } from "@/lib/walletError";
 import { useWalletStatus } from "@/lib/useWalletStatus";
 import { useChainPool, type ChainPool } from "./useChainPool";
-import { useScenario, type ActivityItem, type ScenarioStep } from "./useScenario";
+import { useScenario, type ActivityItem } from "./useScenario";
 import { useSwapHistory, type SwapHistory } from "./useSwapHistory";
 
 export type { ActivityItem } from "./useScenario";
@@ -23,7 +23,6 @@ export type PositionView = {
 };
 
 export type ScenarioControls = {
-  step: ScenarioStep;
   runSimulation: (zeroForOne: boolean) => void;
   setPaused: (paused: boolean) => void;
 };
@@ -157,10 +156,17 @@ function useScenarioView(): GuardView {
     },
     params,
     paused: scenario.paused,
+    position: {
+      amount0: scenario.amount0,
+      amount1: scenario.amount1,
+      valueIn1: scenario.amount0 + scenario.amount1,
+      symbol0: CHAIN_SYMBOL0,
+      symbol1: CHAIN_SYMBOL1,
+    },
     activity: scenario.activity,
     series: (range) => scenarioSeries(weightWad, range, params, scenario.paused),
     isOwner: false,
-    scenario: { step: scenario.step, runSimulation: scenario.runSimulation, setPaused: scenario.setPaused },
+    scenario: { runSimulation: scenario.runSimulation, setPaused: scenario.setPaused },
     refresh: async () => {},
   };
 }
